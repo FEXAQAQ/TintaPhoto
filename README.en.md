@@ -176,6 +176,7 @@ or tick several photos in the filmstrip and export them all at once.
 | **Noise reduction and sharpening**<br>RAW files open with a touch of sharpening and colour noise reduction, adjustable in Detail | **Film grain and vignette**<br>Grain measured from a camera's own, 50 and 100 matching its weak and strong settings | **Histogram**<br>RGB or luminance, with clipping warnings at a glance (`H`, `J`) |
 | **Presets**<br>Save a look you like and apply it with a click, or copy and paste it across a whole set | **Non-destructive**<br>Adjustments live in the program's own folder; the original is never written to, and nothing is added beside it | **JPEG passthrough**<br>An unadjusted JPEG exports with exactly the original pixels |
 | **Familiar shortcuts**<br>The shortcuts most photo editors share, so your hands already know the way | **Whole folders at once**<br>Subfolders included, large folders stay responsive, thumbnails are cached | **English / 繁體中文**<br>Dark interface; switching language takes effect immediately |
+| **Curves**<br>A luminance curve that changes brightness without making colours stronger, plus RGB and red, green and blue curves for contrast and colour toning | **Depth of field**<br>Mark the part to keep sharp and the rest melts into round or hexagonal bokeh, as from a wide-aperture lens (`D`) | **Black mist**<br>Highlights bloom into a soft glow while blacks stay deep, like a mist filter on the lens |
 
 <br>
 
@@ -237,6 +238,7 @@ Settings and presets are kept in `%APPDATA%\TintaPhoto` and the thumbnail cache 
 | Auto light | `Ctrl+U` |
 | White balance eyedropper | `W` |
 | Spot removal / brush size / delete | `Q` / `[` `]` / `Delete` |
+| Portrait / liquify / depth of field | `P` / `L` / `D` |
 | Crop / apply / cancel | `R` / `Enter` / `Esc` |
 | Swap crop orientation / grid | `X` / `O` |
 | Turn 90° | `Ctrl+[` / `Ctrl+]` |
