@@ -1198,6 +1198,25 @@ def test_resetting_the_crop_gives_the_whole_photo_back(
     assert controller.geometry.crop.is_whole_frame
 
 
+def test_a_portrait_photo_is_cropped_whole_in_the_crop_tab_and_after_reset(
+    controller: Controller, tmp_path: Path
+) -> None:
+    """A portrait photo used to start, and reset to, a wide strip across it."""
+    photos = tmp_path / "upright"
+    photos.mkdir()
+    Image.new("RGB", (160, 240), (120, 120, 120)).save(photos / "a.jpg", "JPEG")
+    _shown(controller, photos)
+
+    controller.set_cropping(True)
+    assert controller.geometry.crop.is_whole_frame
+    assert controller.geometry.orientation == geometry.ORIENTATION_PORTRAIT
+
+    controller.set_geometry(Geometry(crop=Rect(0.2, 0.2, 0.5, 0.3)))
+    controller.reset_crop()
+    assert controller.geometry.crop.is_whole_frame
+    assert controller.geometry.orientation == geometry.ORIENTATION_PORTRAIT
+
+
 def test_the_geometry_survives_moving_between_photos(
     controller: Controller, folder: Path
 ) -> None:

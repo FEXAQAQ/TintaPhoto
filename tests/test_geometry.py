@@ -561,6 +561,31 @@ def test_original_is_the_photo_s_own_way_round(source: tuple[int, int] = (4000, 
     assert back.orientation == geometry.ORIENTATION_PORTRAIT
 
 
+def test_a_portrait_photo_starts_with_the_whole_frame() -> None:
+    """Entering the crop tab or resetting it must not cut a wide strip."""
+    start = geometry.start_geometry((4000, 6000), Geometry())
+
+    assert start.crop.is_whole_frame
+    assert start.orientation == geometry.ORIENTATION_PORTRAIT
+
+
+def test_a_photo_turned_on_its_side_starts_with_the_whole_frame() -> None:
+    """A landscape photo turned a quarter is upright, and so is its start."""
+    start = geometry.start_geometry((6000, 4000), Geometry(quarter_turns=1))
+
+    assert start.crop.is_whole_frame
+    assert start.orientation == geometry.ORIENTATION_PORTRAIT
+
+
+def test_a_fixed_ratio_keeps_its_way_round_at_the_start() -> None:
+    """Only "original" follows the photo; 16:9 stays wide on an upright photo."""
+    start = geometry.start_geometry((4000, 6000), Geometry(aspect=geometry.ASPECT_16_9))
+
+    assert start.orientation == geometry.ORIENTATION_LANDSCAPE
+    assert start.crop.w == pytest.approx(1.0)
+    assert start.crop.h < 0.5
+
+
 def test_original_on_a_straightened_photo_holds_only_picture() -> None:
     """The whole frame no longer fits once the photo is turned a little."""
     source = (4000, 6000)

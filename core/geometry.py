@@ -701,11 +701,25 @@ def fit_inside(rect: Rect, source: tuple[int, int], angle: float) -> Rect:
     return rect.scaled(low)
 
 
-def start_crop(source: tuple[int, int], geometry: Geometry) -> Rect:
-    """Return the crop a photo should start with for its current shape."""
+def start_geometry(source: tuple[int, int], geometry: Geometry) -> Geometry:
+    """Return *geometry* with the crop a photo should start with for its shape.
+
+    "Original" is the photo's own shape whichever way round that is, so it
+    takes the way round of the photo as turned now: a geometry knows nothing
+    of the photo it belongs to, and left to itself it would lie a portrait
+    photo's crop down as a wide strip across it. The way round is kept in the
+    geometry, not only in the box, because dragging a corner holds the box to
+    the ratio the geometry names.
+    """
     turned = turned_size(source, geometry.quarter_turns)
-    ratio = aspect_ratio(geometry.aspect, geometry.orientation, turned)
-    return largest_rect(turned, geometry.angle, ratio)
+    orientation = geometry.orientation
+    if geometry.aspect == ASPECT_ORIGINAL:
+        orientation = natural_orientation(ASPECT_ORIGINAL, turned)
+    ratio = aspect_ratio(geometry.aspect, orientation, turned)
+    return replace(
+        geometry, orientation=orientation, crop=largest_rect(turned, geometry.angle, ratio)
+    )
+
 
 
 # -------------------------------------------------------------------------
@@ -1493,7 +1507,7 @@ __all__ = [
     "shown_point",
     "shown_scale",
     "source_point",
-    "start_crop",
+    "start_geometry",
     "straighten_angle",
     "to_source",
     "natural_orientation",

@@ -1780,9 +1780,7 @@ class Controller(QObject):
             if self._geometry.crop.is_whole_frame:
                 # A photo that has never been cropped starts with the largest
                 # box its shape allows, rather than with nothing to drag.
-                self._geometry = replace(
-                    self._geometry, crop=geometry.start_crop(self.photo_size, self._geometry)
-                )
+                self._geometry = geometry.start_geometry(self.photo_size, self._geometry)
                 self.geometry_changed.emit(self._geometry)
         self._before = None
         self._develop_current()
@@ -1816,7 +1814,7 @@ class Controller(QObject):
             depth=self._geometry.depth,
         )
         if self._cropping:
-            fresh = replace(fresh, crop=geometry.start_crop(self.photo_size, fresh))
+            fresh = geometry.start_geometry(self.photo_size, fresh)
         self.set_geometry(fresh)
         self.geometry_changed.emit(self._geometry)
 
