@@ -34,7 +34,7 @@ import numpy as np
 from numpy.typing import NDArray
 from PIL import Image, ImageDraw, ImageFont
 
-from core import fonts, pipeline
+from core import fonts
 
 # --------------------------------------------------------------------------
 # What a text can be (PLAN.md 2.14)
@@ -762,6 +762,10 @@ def compose(
     every pixel no text covers is returned exactly as it was. *image* itself
     is not changed.
     """
+    # Imported here: the geometry carries the texts and the pipeline imports
+    # the geometry, so a module level import would go round in a circle.
+    from core import pipeline
+
     height, width = image.shape[:2]
     frame = (width, height)
     boxes: list[tuple[int, int, int, int, int, int, Sprite]] = []

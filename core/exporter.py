@@ -44,7 +44,7 @@ from numpy.typing import NDArray
 from PIL import Image
 
 from core import color_management as cm
-from core import decoder, face_detector, metadata, pipeline, skin_range, split, watermark
+from core import decoder, face_detector, metadata, pipeline, skin_range, split, text_layers, watermark
 from core import geometry as geometry_module
 from core.decoder import DecodedPhoto, DecodeError
 from core.edit_state import EditState
@@ -240,8 +240,14 @@ def can_copy_original(
     if source.suffix.lower() not in decoder.JPEG_EXTENSIONS:
         return False
     if geometry is not None and (
-        not geometry.is_default or geometry.spots or geometry.liquified or geometry.depth.blurs
+        not geometry.is_default
+        or geometry.spots
+        or geometry.liquified
+        or geometry.depth.blurs
+        or geometry.texts
     ):
+        # Text changes the pixels too, so the file is written again the way
+        # a watermark has it written (TX-15).
         return False
     if state is None:
         return True
@@ -429,7 +435,13 @@ def _rendered(
     options: ExportOptions,
     look: Look | None = None,
 ) -> NDArray[Any]:
-    """Return the finished pixels at the size asked for, before any watermark."""
+    """Return the finished pixels at the size asked for, before any watermark.
+
+    The photo's texts are laid on here, at the size it is written, so that
+    they are the same share of it whatever size is asked for, a photo cut
+    into pieces carries them across its pieces, and the watermark is laid
+    over them (PLAN.md section 6, "文字").
+    """
     depth = options.depth
     image = pipeline.render(
         photo,
@@ -439,7 +451,10 @@ def _rendered(
         bits=depth,
         look=look,
     )
-    return _scaled(image, options.long_edge)
+    image = _scaled(image, options.long_edge)
+    if geometry is None or not geometry.texts:
+        return image
+    return text_layers.apply(image, geometry.texts, dither=depth == pipeline.EIGHT_BIT)
 
 
 def _watermarked(image: NDArray[Any], options: ExportOptions) -> NDArray[Any]:

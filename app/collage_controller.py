@@ -25,7 +25,7 @@ from app.controller import Controller
 from app.i18n import tr
 from app.settings import Settings
 from app.workers import TaskRunner
-from core import collage, decoder, exporter, face_detector, pipeline
+from core import collage, decoder, exporter, face_detector, pipeline, text_layers
 from core import color_management as cm
 from core.collage import UNALIGNED, Alignment, Layout, Placement
 from core.edit_state import Edit
@@ -290,6 +290,8 @@ class CollageController(QObject):
                 chosen.geometry,
                 look=self._controller.look_for(chosen.adjustments),
             )
+            # The photo's texts are part of it, in the collage too (TX-15).
+            image = text_layers.apply(image, chosen.geometry.texts, dither=False)
             return CollagePhoto(source, cm.apply_display_transform(image, screen))
 
         token = self._runner.submit(develop_for_screen, group=f"collage-{slot}")
@@ -464,6 +466,7 @@ class _ExportJob:
                     bits=pipeline.SIXTEEN_BIT,
                     look=self.controller.look_for(chosen.adjustments),
                 )
+                developed = text_layers.apply(developed, chosen.geometry.texts, dither=False)
                 del photo
                 halves.append(
                     collage.render_slot(self.layout, index, developed, placement, alignment)

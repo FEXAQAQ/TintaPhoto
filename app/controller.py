@@ -1802,8 +1802,8 @@ class Controller(QObject):
         """Put the crop and rotation back to the whole photo (PLAN.md 3.2).
 
         The lens correction, the mended spots, the portrait's skin range,
-        liquify and the depth of field are not the crop tab's and are left
-        as they are.
+        liquify, the depth of field and the texts are not the crop tab's and
+        are left as they are.
         """
         fresh = Geometry(
             lens=self._geometry.lens,
@@ -1812,6 +1812,7 @@ class Controller(QObject):
             liquify=self._geometry.liquify,
             face_shape=self._geometry.face_shape,
             depth=self._geometry.depth,
+            texts=self._geometry.texts,
         )
         if self._cropping:
             fresh = geometry.start_geometry(self.photo_size, fresh)

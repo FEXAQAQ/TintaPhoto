@@ -25,7 +25,7 @@ from PySide6.QtCore import QCoreApplication, QEventLoop, QTimer  # noqa: E402
 
 from app import controller as controller_module  # noqa: E402
 from app.controller import DRAFT_MINIMUM_LONG_EDGE, Controller  # noqa: E402
-from core import geometry, liquify, sidecar, tone_curve  # noqa: E402
+from core import geometry, liquify, sidecar, text_layers, tone_curve  # noqa: E402
 from core.geometry import Geometry, Rect  # noqa: E402
 from core.edit_state import Edit, EditState  # noqa: E402
 from core.exporter import ExportOptions  # noqa: E402
@@ -2345,6 +2345,18 @@ def test_neither_reset_touches_the_lens_correction(
 
     controller.reset()
     assert controller.geometry.lens.distortion == 40.0
+
+
+def test_neither_reset_touches_the_texts(controller: Controller, raw_folder: Path) -> None:
+    """Text belongs to the text mode: the adjust and crop resets leave it (TX-14)."""
+    _shown(controller, raw_folder)
+    layers = (text_layers.TextLayer(text="京都"),)
+    controller.set_geometry(replace(controller.geometry, angle=3.0, texts=layers))
+
+    controller.reset_crop()
+    assert controller.geometry.texts == layers
+    controller.reset()
+    assert controller.geometry.texts == layers
 
 
 # -- faces (PLAN.md 2.2, A-29) -------------------------------------------------

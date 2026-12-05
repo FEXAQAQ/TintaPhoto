@@ -14,6 +14,7 @@ from __future__ import annotations
 import hashlib
 import struct
 import zlib
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 
@@ -24,7 +25,7 @@ import pytest
 import tifffile
 from PIL import Image
 
-from core import exporter, metadata, pipeline, watermark
+from core import exporter, metadata, pipeline, split, text_layers, watermark
 from core.edit_state import EditState
 from core.exporter import ExportOptions
 from core.geometry import Geometry, Rect
@@ -760,3 +761,78 @@ def test_finished_pixels_such_as_a_collage_get_the_watermark(tmp_path: Path) -> 
         written = np.asarray(opened.convert("RGB"))
     assert int(written.max()) == 255
     assert int(written[_outside((400, 300))].max()) == 0
+
+
+# --------------------------------------------------------------------------
+# Text on the photo (PLAN.md 2.14, TX-15)
+# --------------------------------------------------------------------------
+
+_TEXT = text_layers.TextLayer(text="京都 2026", size=12.0, centre=(0.5, 0.5))
+
+
+def test_text_stops_the_copy(tmp_path: Path) -> None:
+    source = _write_jpeg(tmp_path / "photo.jpg")
+    assert not exporter.can_copy_original(source, EditState(), Geometry(texts=(_TEXT,)), ExportOptions())
+    assert exporter.can_copy_original(source, EditState(), Geometry(), ExportOptions())
+
+
+def test_text_touches_only_the_pixels_under_it(tmp_path: Path) -> None:
+    pixels = np.random.default_rng(6).integers(0, 256, (300, 400, 3), dtype=np.uint8)
+    source = tmp_path / "photo.png"
+    Image.fromarray(pixels).save(source, "PNG")
+    before = _fingerprint(source)
+
+    result = exporter.export(
+        source,
+        tmp_path / "out.png",
+        EditState(),
+        Geometry(texts=(_TEXT,)),
+        ExportOptions(format=exporter.FORMAT_PNG),
+    )
+
+    with Image.open(result.path) as opened:
+        written = np.asarray(opened.convert("RGB"))
+    sprite = text_layers.rasterise(_TEXT, (400, 300))
+    x, y = (round(v) for v in text_layers.layout(_TEXT, (400, 300), sprite))
+    under = np.zeros((300, 400), dtype=bool)
+    under[y : y + sprite.size[1], x : x + sprite.size[0]] = sprite.alpha > 0
+    np.testing.assert_array_equal(written[~under], pixels[~under])
+    assert not np.array_equal(written[under], pixels[under])
+    assert _fingerprint(source) == before
+
+
+def test_text_is_drawn_at_the_size_written_and_under_the_watermark(tmp_path: Path) -> None:
+    source = tmp_path / "flat.png"
+    Image.new("RGB", (800, 600), (0, 0, 0)).save(source, "PNG")
+    white = replace(_TEXT, colour=text_layers.SWATCH_WHITE)
+    result = exporter.export(
+        source,
+        tmp_path / "out.png",
+        EditState(),
+        Geometry(texts=(white,)),
+        ExportOptions(format=exporter.FORMAT_PNG, long_edge=400),
+    )
+    with Image.open(result.path) as opened:
+        written = np.asarray(opened.convert("L"))
+    rows = np.nonzero(written.max(axis=1) > 128)[0]
+    # A line 12 % of the short edge of 300.
+    assert 20 <= rows[-1] - rows[0] + 1 <= 40
+    assert abs((rows[0] + rows[-1]) / 2 - 150) <= 6
+
+
+def test_a_photo_cut_into_pieces_carries_its_text_across_them(tmp_path: Path) -> None:
+    source = tmp_path / "flat.png"
+    Image.new("RGB", (800, 400), (0, 0, 0)).save(source, "PNG")
+    wide = replace(_TEXT, text="京都京都京都京都", size=20.0)
+    result = exporter.export_split(
+        source,
+        tmp_path / "out.png",
+        split.SplitSpec(),
+        EditState(),
+        Geometry(texts=(wide,)),
+        ExportOptions(format=exporter.FORMAT_PNG),
+    )
+    assert len(result.pieces) >= 2
+    for path in result.pieces:
+        with Image.open(path) as opened:
+            assert np.asarray(opened.convert("L")).max() > 128

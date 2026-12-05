@@ -1598,16 +1598,16 @@ tintaphoto/
       "strokes": [
         { "points": [[0.31, 0.62], [0.33, 0.64]], "radius": 0.03, "mode": "add", "snap": false }
       ]
-    }
+    },
+    "texts": [
+      { "text": "京都・秋\n2026", "font": "glow", "bold": false, "italic": false,
+        "size": 8.0, "line_spacing": 1.2, "tracking": 0, "align": "centre",
+        "colour": "#FFFFFF", "opacity": 100,
+        "outline": 0, "outline_colour": "#000000",
+        "shadow": 0, "shadow_distance": 8, "shadow_angle": 45, "shadow_softness": 10, "shadow_colour": "#000000",
+        "arc": 0, "rotation": 0, "centre": [0.5, 0.8] }
+    ]
   },
-  "texts": [
-    { "text": "京都・秋\n2026", "font": "glow", "bold": false, "italic": false,
-      "size": 8.0, "line_spacing": 1.2, "tracking": 0, "align": "centre",
-      "colour": "#FFFFFF", "opacity": 100,
-      "outline": 0, "outline_colour": "#000000",
-      "shadow": 0, "shadow_distance": 8, "shadow_angle": 45, "shadow_softness": 10, "shadow_colour": "#000000",
-      "arc": 0, "rotation": 0, "centre": [0.5, 0.8] }
-  ],
   "app": { "name": "TintaPhoto", "version": "0.1.0" },
   "updated_at": "2026-10-19T21:15:40"
 }
@@ -1624,7 +1624,7 @@ tintaphoto/
 - `depth` 是景深（第 2.13 節）。`amount`、`transition`、`highlights` 夾回 0 \~ 100，`ratio` 夾回 0.1 \~ 1，缺漏或不是數字時為預設值（0、40、50、0.75）；`enabled` 只有 `false` 才是關（缺漏時為開，0.49.0 寫的檔照常套用）；`shape` 是 `ellipse` 或 `band`、`bokeh` 是 `circle` 或 `hexagon`，其他值改回第一個；`centre`、`handle` 的單位同 `spots`，夾回 −1 \~ 2（形狀可以超出畫面），格式不對時改回該形狀的預設位置；`strokes` 的格式同 `skin`，`add` 是保持清楚、`remove` 是設為模糊，`snap` 一律讀成關。沒有 `depth` 的參數檔（0.49.0 之前寫的）沒有景深。和預設不同就算調整過。
 - `luma_curve` 是亮度曲線（A-34）的控制點，由暗到亮排列，每個是 [原本的亮度, 調整後的亮度]，都是 0 \~ 1。讀檔時：不是兩個數字的項目略過，數值夾回 0 \~ 1，沒有比前一個點至少往右 2/255 的點略過（順序錯的點因此被濾掉），最多讀 16 個點，第一個點放到左邊緣、最後一個放到右邊緣；剩不到兩個點、或所有的點都在對角線上時是直線 `[[0, 0], [1, 1]]`。沒有 `luma_curve` 的參數檔（0.50.0 之前寫的）是直線。不是直線就算調整過。
 - `rgb_curve`、`red_curve`、`green_curve`、`blue_curve` 是 RGB 曲線與紅、綠、藍曲線（A-35）的控制點，格式與讀檔規則同 `luma_curve`。沒有這幾欄的參數檔（0.51.0 之前寫的）是直線。任何一條不是直線就算調整過。
-- `texts` 是文字（第 2.14 節），依新增的順序排列，最多 20 個（多的略過）。`text` 不是字串或只有空白的整個略過，超過 500 字截斷；`font` 是 `glow`、`gensen`、`huninn`、`mantou`、`chenyu`、`inter`、`system`，其他值改為 `glow`；`align` 是 `left`、`centre`、`right`，其他值為 `centre`；顏色是 `#RRGGBB`，讀不懂時用預設；數值夾回第 2.14 節的範圍，缺漏或不是數字時為預設值；`centre` 是文字框中心在裁切後畫面的寬高比例，夾回 0 ～ 1。沒有這一欄的參數檔（0.52.0 以前寫的）讀成沒有文字；有文字時參數檔不會被刪除
+- `texts` 是文字（第 2.14 節），放在 `geometry` 裡（和 `spots`、`depth` 一樣屬於這張照片、不跟著複製貼上），依新增的順序排列，最多 20 個（多的略過）。`text` 不是字串或只有空白的整個略過，超過 500 字截斷；`font` 是 `glow`、`gensen`、`huninn`、`mantou`、`chenyu`、`inter`、`system`，其他值改為 `glow`；`align` 是 `left`、`centre`、`right`，其他值為 `centre`；顏色是 `#RRGGBB`，讀不懂時用預設；數值夾回第 2.14 節的範圍，缺漏或不是數字時為預設值；`centre` 是文字框中心在裁切後畫面的寬高比例，夾回 0 ～ 1。沒有這一欄的參數檔（0.52.0 以前寫的）讀成沒有文字；有文字時參數檔不會被刪除
 - 所有參數都是預設值且沒有裁切時，刪除參數檔，不留空檔。鏡頭校正跟照片的起點比（RAW 開著才是預設），不是跟關閉比。
 - 寫入時先寫到暫存檔再改名，避免寫到一半斷電造成檔案損壞。程式資料夾無法寫入時顯示「調整無法儲存」的提示（`error.cannot_save_parameters`）。
 - **舊版留在照片旁的參數檔**（0.34 以前寫的 `DSC01234.ARW.json`）：程式資料夾裡沒有這張照片的參數檔時照樣讀取，之後的變更寫進程式資料夾、以程式資料夾的為準；舊檔一律不寫入、不搬動、不刪除（使用者 2026-11-07 決定「放著就好，以新的為主」）。這種照片重設回預設時，程式資料夾裡另放一個同名的 `.cleared` 空白標記，舊檔就不再生效，否則重設之後它的調整會跑回來；之後再調整時拿掉標記。沒有舊檔的照片重設時不留標記。

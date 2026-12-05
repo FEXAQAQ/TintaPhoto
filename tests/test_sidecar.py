@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from core import sidecar
+from core import sidecar, text_layers
 from core.edit_state import Edit, EditState
 from core.geometry import Geometry, Rect
 
@@ -610,3 +610,33 @@ def test_pasting_the_filter_into_a_closed_photo(photo: Path) -> None:
     assert restored is not None
     assert restored.adjustments.filter == "cool-slide"
     assert restored.adjustments.filter_strength == 80.0
+
+
+# --------------------------------------------------------------------------
+# Text on the photo (PLAN.md 2.14, 7.1)
+# --------------------------------------------------------------------------
+
+
+def test_text_alone_is_an_edit_and_survives_a_round_trip(photo: Path) -> None:
+    layers = (
+        text_layers.TextLayer(text="京都・秋\n2026", font="mantou", arc=30, centre=(0.5, 0.8)),
+        text_layers.TextLayer(text="second", shadow=40, rotation=-15.0),
+    )
+    assert not Edit(RAW_REFERENCE, Geometry(texts=layers)).is_untouched(Edit(RAW_REFERENCE))
+    _save(photo, RAW_REFERENCE, RAW_REFERENCE, Geometry(texts=layers))
+
+    assert _file(photo).is_file()
+    restored = _read(photo, RAW_REFERENCE)
+    assert restored is not None
+    assert restored.geometry.texts == tuple(layer.sane() for layer in layers)
+    with _file(photo).open(encoding="utf-8") as handle:
+        stored = json.load(handle)["geometry"]["texts"]
+    assert stored[0]["text"] == "京都・秋\n2026" and stored[0]["font"] == "mantou"
+
+
+def test_a_file_from_before_text_reads_as_no_text(photo: Path, store: Path) -> None:
+    _file(photo).write_text(
+        json.dumps({"version": 1, "geometry": {"angle": 1.0}}), encoding="utf-8"
+    )
+    restored = _read(photo, RAW_REFERENCE)
+    assert restored is not None and restored.geometry.texts == ()

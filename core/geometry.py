@@ -38,6 +38,7 @@ from numpy.typing import NDArray
 from core import healing
 from core import lens as lens_module
 from core import liquify as liquify_module
+from core import text_layers
 from core.decoder import DecodedPhoto
 from core.depth_of_field import DEFAULT_DEPTH, DepthOfField
 from core.faces import Face
@@ -282,6 +283,11 @@ class Geometry:
     #: stays sharp and the brush's strokes, held like the skin and for its
     #: reasons.
     depth: DepthOfField = DEFAULT_DEPTH
+    #: The texts laid over the photo (PLAN.md 2.14), first added first. Kept
+    #: here because like the crop they belong to this one photo, are not
+    #: carried by copy and paste (TX-14), and every export that frames the
+    #: photo lays them on the frame it has made.
+    texts: tuple[text_layers.TextLayer, ...] = ()
 
     def __post_init__(self) -> None:
         """Name the ratio the way round the crop is (PLAN.md 3.2).
@@ -370,6 +376,7 @@ class Geometry:
             "liquify": liquify_module.strokes_to_list(self.liquify),
             "face_shape": self.face_shape.to_dict(),
             "depth": self.depth.to_dict(),
+            "texts": text_layers.layers_to_list(self.texts),
         }
 
     @classmethod
@@ -393,6 +400,7 @@ class Geometry:
             liquify=liquify_module.strokes_from_list(data.get("liquify")),
             face_shape=liquify_module.FaceShape.from_dict(data.get("face_shape")),
             depth=DepthOfField.from_dict(data.get("depth")),
+            texts=text_layers.layers_from_list(data.get("texts")),
         )
 
 
