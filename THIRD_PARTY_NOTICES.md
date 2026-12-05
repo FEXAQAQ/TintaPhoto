@@ -89,9 +89,10 @@ https://code.qt.io/cgit/pyside/pyside-setup.git/.
   * **Chenyuluoyan Thin** 2.0 (`ChenYuluoyan-2.0-Thin.ttf`), Copyright (c)
     2022 Wang, Li-Yu and Liu, Wei-Chen, with reserved font names "辰宇落雁"
     and "Chenyuluoyan", from https://github.com/Chenyu-otf/chenyuluoyan_thin;
-    licence `licenses/fonts/ChenYuluoyan-OFL.txt`. The file declares no room
-    for the hinting functions it defines, which FreeType refuses; the program
-    corrects that one number in a copy held in memory when it reads the font.
+    licence `licenses/fonts/ChenYuluoyan-OFL.txt`. The file's hinting program
+    declares fewer functions than it defines, which FreeType refuses; the
+    program hides the hinting tables in a copy held in memory when it reads
+    the font, so the plain outlines are drawn.
     The file on disk, and so the font that is redistributed, is unchanged.
 * The sRGB ICC profile embedded in exported files is generated at runtime by
   Pillow's `ImageCms`, so no third party profile is shipped.
