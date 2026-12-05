@@ -62,6 +62,37 @@ https://code.qt.io/cgit/pyside/pyside-setup.git/.
   OFL's conditions are met by shipping that text alongside it. Chinese text
   uses Microsoft JhengHei, which is part of Windows and is not redistributed
   here.
+* Text laid on photos (PLAN.md 2.14) can be set in five Chinese fonts, all
+  used under the SIL Open Font License 1.1 and shipped unchanged - not
+  subset, not renamed - in `resources/fonts`, downloaded on 2026-12-05. Each
+  font's own licence file, with its copyright lines and reserved font names
+  exactly as published, is in `licenses/fonts`. The fonts are redistributed
+  with the program, never sold on their own; pictures made with them are not
+  restricted in any way.
+  * **Glow Sans TC** 0.93 (`GlowSansTC-Normal-Regular.otf`,
+    `GlowSansTC-Normal-Bold.otf`), Copyright (c) 2020 Celestial Phineas, from
+    `GlowSansTC-Normal-v0.93.zip` at
+    https://github.com/welai/glow-sans/releases/tag/v0.93 (MD5 of the zip
+    checked against the release's list); licence `licenses/fonts/GlowSans-OFL.txt`.
+  * **GenSen Rounded 2 TW** (`GenSenRounded2TW-R.otf`,
+    `GenSenRounded2TW-B.otf`), from `otf/TW` of
+    https://github.com/ButTaiwan/gensen-font; licence
+    `licenses/fonts/GenSenRounded-OFL.txt`.
+  * **jf open huninn** 2.1 (`jf-openhuninn-2.1.ttf`), redistributed by its
+    authors with reserved font names "open huninn" and "huninn", from `font`
+    of https://github.com/justfont/open-huninn-font; licence
+    `licenses/fonts/jf-openhuninn-OFL.txt`.
+  * **Mantou Sans** (`MantouSans-Regular.ttf`), Copyright 2023 Mant0u, with
+    reserved font names "Mantou Sans" and "饅頭黑體", from `Font` of
+    https://github.com/mant0u0/MantouSans; licence
+    `licenses/fonts/MantouSans-OFL.txt`.
+  * **Chenyuluoyan Thin** 2.0 (`ChenYuluoyan-2.0-Thin.ttf`), Copyright (c)
+    2022 Wang, Li-Yu and Liu, Wei-Chen, with reserved font names "辰宇落雁"
+    and "Chenyuluoyan", from https://github.com/Chenyu-otf/chenyuluoyan_thin;
+    licence `licenses/fonts/ChenYuluoyan-OFL.txt`. The file declares no room
+    for the hinting functions it defines, which FreeType refuses; the program
+    corrects that one number in a copy held in memory when it reads the font.
+    The file on disk, and so the font that is redistributed, is unchanged.
 * The sRGB ICC profile embedded in exported files is generated at runtime by
   Pillow's `ImageCms`, so no third party profile is shipped.
 

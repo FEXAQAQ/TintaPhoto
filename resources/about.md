@@ -22,6 +22,7 @@ project and are covered by its MIT licence.
 | tifffile | BSD 3-Clause |
 | piexif | MIT |
 | Inter font | SIL OFL 1.1 |
+| Glow Sans, GenSen Rounded, jf open huninn, Mantou Sans, Chenyuluoyan fonts | SIL OFL 1.1 |
 | Lensfun lens database (lensfun.github.io) | CC BY-SA 3.0 |
 | YuNet face detection model (OpenCV model zoo) | MIT |
 

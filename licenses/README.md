@@ -15,6 +15,7 @@ folder together with `LICENSE` and `THIRD_PARTY_NOTICES.md`.
 | `MIT.txt` | rawpy, piexif |
 | `ISC.txt` | the Lucide icon set, whose visual conventions the drawn icons follow |
 | `OFL-1.1.txt` | the Inter font in `resources/fonts` |
+| `fonts/*-OFL.txt` | the five Chinese fonts in `resources/fonts`, one file each (SIL OFL 1.1) |
 | `CC-BY-SA-3.0.txt` | the Lensfun lens database in `resources/lensfun` |
 | `MIT-YuNet.txt` | the YuNet face detection model in `resources/models` |
 
@@ -25,5 +26,9 @@ the font's own copyright line as the licence requires. `CC-BY-SA-3.0.txt` is
 the `data/COPYING.CC_BY-SA_3.0` of the Lensfun repository, the copy the
 database itself points to. `MIT-YuNet.txt` is the `LICENSE` of the model's
 folder in the OpenCV model zoo, which carries the model's copyright line.
+
+Each file in `fonts` is the licence file of that font's own repository,
+unchanged, so that every copyright line and reserved font name it carries is
+kept as the OFL requires.
 
 Nothing is outstanding.

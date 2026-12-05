@@ -31,15 +31,17 @@ logger = logging.getLogger(__name__)
 
 
 def _register_bundled_fonts() -> None:
-    """Register any font files shipped in ``resources/fonts``.
+    """Register the interface font, Inter, shipped in ``resources/fonts``.
 
     The interface falls back to the system UI font when no font file is
-    present, so a missing font never prevents start-up (PLAN.md 3.5).
+    present, so a missing font never prevents start-up (PLAN.md 3.5). The
+    Chinese fonts there are for the text feature and are registered only when
+    its font menu is first shown (PLAN.md 3.19), so start-up stays quick.
     """
     fonts_dir = resources_dir() / "fonts"
     if not fonts_dir.is_dir():
         return
-    for path in sorted(fonts_dir.glob("*.tt[fc]")):
+    for path in sorted(fonts_dir.glob("Inter-*.tt[fc]")):
         if QFontDatabase.addApplicationFont(str(path)) == -1:
             logger.warning("Could not register the font %s", path.name)
 
