@@ -74,6 +74,9 @@ class Toolbar(QWidget):
             icons.ICON_STAMP, "toolbar.watermark", "shortcut.watermark", self
         )
         self.watermark_button.setCheckable(True)
+        #: Opens the text mode (PLAN.md 3.19); checked while it is open.
+        self.text_button = IconButton(icons.ICON_TEXT, "toolbar.text", "shortcut.text", self)
+        self.text_button.setCheckable(True)
         #: Brings the info card up over the photo (PLAN.md 3.9); marked while
         #: the card is up, the way the eyedropper is while it is held.
         self.info_button = IconButton(icons.ICON_INFO, "toolbar.info", "shortcut.info", self)
@@ -105,6 +108,7 @@ class Toolbar(QWidget):
         layout.addWidget(self.collage_button)
         layout.addWidget(self.split_button)
         layout.addWidget(self.watermark_button)
+        layout.addWidget(self.text_button)
         layout.addStretch(1)
         layout.addWidget(self.title_label)
         layout.addStretch(1)
@@ -140,6 +144,7 @@ class Toolbar(QWidget):
             self.collage_button,
             self.split_button,
             self.watermark_button,
+            self.text_button,
             self.info_button,
             self.title_label,
             self.export_button,

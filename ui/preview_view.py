@@ -54,6 +54,7 @@ from ui.face_overlay import FaceOverlay
 from ui.liquify_overlay import LiquifyOverlay
 from ui.skin_overlay import SkinOverlay
 from ui.split_overlay import SplitOverlay
+from ui.text_overlay import TextOverlay
 from ui.watermark_overlay import WatermarkOverlay
 from ui.welcome_view import WelcomeView
 from ui.widgets.buttons import TextButton, tooltip
@@ -77,6 +78,15 @@ MINIMUM_VISIBLE_PX: Final[int] = 24
 MINIMUM_ZOOM_CHANGE: Final[float] = 0.10
 
 
+#: How each arrow key moves a selected text, across and down (TX-13).
+_ARROWS = {
+    Qt.Key.Key_Left: (-1, 0),
+    Qt.Key.Key_Right: (1, 0),
+    Qt.Key.Key_Up: (0, -1),
+    Qt.Key.Key_Down: (0, 1),
+}
+
+
 class PhotoCanvas(QWidget):
     """Draws the photo, and owns the zoom and pan state."""
 
@@ -95,6 +105,8 @@ class PhotoCanvas(QWidget):
     white_balance_picked = Signal(float, float)
     #: Delete was pressed with a spot selected (A-32): its index.
     spot_deleted = Signal(int)
+    #: Delete was pressed with a text selected in the text mode, by its index.
+    text_deleted = Signal(int)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -165,6 +177,9 @@ class PhotoCanvas(QWidget):
         #: The watermark, drawn over the photo while it is being placed
         #: (PLAN.md 3.14). A press on it drags it; anywhere else still pans.
         self.watermark = WatermarkOverlay(self)
+        #: The texts on the photo (PLAN.md 3.19): handled in the text mode,
+        #: only shown while the photo is edited (TX-16).
+        self.texts = TextOverlay(self)
         #: Where the photo is cut, while it is being cut into pieces
         #: (PLAN.md 3.17). Only drawn: the photo pans and zooms as usual.
         self.cuts = SplitOverlay(self)
@@ -274,6 +289,7 @@ class PhotoCanvas(QWidget):
         self._pixmap = _to_pixmap(image)
         self._frame = whole
         self.watermark.set_frame((whole.width(), whole.height()))
+        self.texts.set_frame((whole.width(), whole.height()))
         self.cuts.set_frame((whole.width(), whole.height()))
         self._source = _source_rect(whole, region)
         if region is None:
@@ -716,6 +732,7 @@ class PhotoCanvas(QWidget):
         self.liquify.paint(painter, photo)
         self.faces.paint(painter, photo)
         self.spots.paint(painter, photo)
+        self.texts.paint(painter, photo)
         self.watermark.paint(painter, photo)
         self.cuts.paint(painter, photo)
 
@@ -773,6 +790,12 @@ class PhotoCanvas(QWidget):
             self._update_cursor(event.position())
             self.update()
             return
+        if self.texts.active and not self._space_held:
+            if self.texts.press(event.position(), self.photo_rect()):
+                self._update_cursor(event.position())
+                self.update()
+                return
+            self.update()
         if self._spots_have_the_click():
             if self.spots.press(event.position(), self.photo_rect()):
                 self._update_cursor(event.position())
@@ -828,6 +851,15 @@ class PhotoCanvas(QWidget):
                 free = bool(event.modifiers() & Qt.KeyboardModifier.AltModifier)
                 if self.watermark.move(event.position(), self.photo_rect(), free):
                     self.update()
+            if self.texts.active:
+                modifiers = event.modifiers()
+                if self.texts.move(
+                    event.position(),
+                    self.photo_rect(),
+                    free=bool(modifiers & Qt.KeyboardModifier.AltModifier),
+                    stepped=bool(modifiers & Qt.KeyboardModifier.ShiftModifier),
+                ):
+                    self.update()
             self._update_cursor(event.position())
             return
         position = event.position().toPoint()
@@ -864,6 +896,8 @@ class PhotoCanvas(QWidget):
             event.position(), self.photo_rect()
         ):
             self.update()
+        if self._panning_from is None and self.texts.release(event.position(), self.photo_rect()):
+            self.update()
         self._panning_from = None
         self._update_cursor(event.position())
         if was_panning:
@@ -887,6 +921,11 @@ class PhotoCanvas(QWidget):
         ):
             self.update()
             return
+        if self.texts.active:
+            if self.texts.double_click(event.position(), self.photo_rect()):
+                self.update()
+            if self.texts.over(event.position(), self.photo_rect()):
+                return
         if self._pixmap is not None:
             self.toggle_actual_size(event.position().toPoint())
 
@@ -903,6 +942,16 @@ class PhotoCanvas(QWidget):
             # the crop box is on screen (PLAN.md 3.3).
             self._space_held = True
             self._update_cursor()
+        elif key in _ARROWS and self.texts.active and self.texts.selected >= 0:
+            large = bool(event.modifiers() & Qt.KeyboardModifier.ShiftModifier)
+            self.texts.nudge(_ARROWS[key], large)
+            self.update()
+        elif (
+            key in (Qt.Key.Key_Delete, Qt.Key.Key_Backspace)
+            and self.texts.active
+            and self.texts.selected >= 0
+        ):
+            self.text_deleted.emit(self.texts.selected)
         elif key == Qt.Key.Key_Left:
             self.previous_requested.emit()
         elif key == Qt.Key.Key_Right:
@@ -980,6 +1029,9 @@ class PhotoCanvas(QWidget):
         if self.watermark.active:
             self.watermark.leave()
             self.update()
+        if self.texts.active:
+            self.texts.leave()
+            self.update()
 
     def refresh_cursor(self) -> None:
         """Show the cursor for what the pointer would do now, after a tool changed."""
@@ -1022,6 +1074,17 @@ class PhotoCanvas(QWidget):
         if self._depth_has_the_click() and (
             self.depth.dragging
             or (point is not None and self.depth.over(point, self.photo_rect()))
+        ):
+            self.setCursor(Qt.CursorShape.SizeAllCursor)
+            return
+        if self.texts.active and not self._space_held and point is not None and self.texts.over_handle(
+            point, self.photo_rect()
+        ):
+            self.setCursor(Qt.CursorShape.PointingHandCursor)
+            return
+        if self.texts.active and not self._space_held and (
+            self.texts.dragging
+            or (point is not None and self.texts.text_at(point, self.photo_rect()) >= 0)
         ):
             self.setCursor(Qt.CursorShape.SizeAllCursor)
             return

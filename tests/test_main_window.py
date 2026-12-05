@@ -2837,3 +2837,167 @@ def test_a_face_slider_under_the_pointer_is_outlined_on_the_photo(
     controller.reset_face_shape()
     assert controller.face_shape.is_default and controller.face_shape.faces
 
+
+
+# -- text on the photo (PLAN.md 2.14, 3.19) ---------------------------------
+
+
+def _wait_for_text_pictures(window: MainWindow, qt_app: object, count: int) -> None:
+    """Wait until *count* texts have been drawn for the screen."""
+    import time
+
+    overlay = window.preview.canvas.texts
+    deadline = time.perf_counter() + 10.0
+    while time.perf_counter() < deadline:
+        qt_app.processEvents()  # type: ignore[attr-defined]
+        drawn = [picture for picture in overlay._pictures if picture is not None]
+        if len(drawn) == count and len(overlay.layers) == count:
+            return
+        time.sleep(0.01)
+    raise AssertionError(f"{count} texts were never drawn")
+
+
+def test_the_texts_need_a_photo(window: MainWindow) -> None:
+    window.toggle_text()
+    assert not window.in_text
+    assert not window.toolbar.text_button.isChecked()
+
+
+def test_the_texts_take_the_inspectors_place_and_keep_the_history(
+    window: MainWindow, tmp_path: object, qt_app: object
+) -> None:
+    _open_photos(window, tmp_path, qt_app)
+    _wait_for_photo(window, qt_app)
+    window.toggle_text()
+    qt_app.processEvents()  # type: ignore[attr-defined]
+    assert window.in_text
+    assert window.toolbar.text_button.isChecked()
+    assert window.text_panel.isVisible() and not window.inspector.isVisible()
+    assert window.toolbar.title_label.text() == tr("text.title")
+    assert window.preview.canvas.texts.active
+    assert not window.preview.view_bar.compare_button.isEnabled()
+
+    window.add_text()
+    assert window.toolbar.undo_button.isEnabled()
+
+    # Esc leaves the words first, then the text, then the mode.
+    window.text_panel.text_field.setFocus()
+    window.on_escape()
+    assert window.in_text and window.preview.canvas.texts.selected == 0
+    window.on_escape()
+    assert window.in_text and window.preview.canvas.texts.selected == -1
+    window.on_escape()
+    qt_app.processEvents()  # type: ignore[attr-defined]
+    assert not window.in_text
+    assert window.inspector.isVisible() and not window.text_panel.isVisible()
+    assert window.toolbar.title_label.text().endswith("a.jpg")
+    assert not window.preview.canvas.texts.active
+
+
+def test_a_new_text_is_selected_ready_to_type_and_styled_like_the_last(
+    window: MainWindow, tmp_path: object, qt_app: object
+) -> None:
+    _open_photos(window, tmp_path, qt_app)
+    _wait_for_photo(window, qt_app)
+    window.enter_text()
+    window.add_text()
+    overlay = window.preview.canvas.texts
+    assert overlay.selected == 0
+    assert overlay.layers[0].text == tr("text.default_text")
+    assert window.text_panel.layer == overlay.layers[0]
+    window.text_panel.bold_button.click()
+    window.add_text()
+    assert overlay.selected == 1
+    assert overlay.layers[1].bold
+    assert window.controller.texts == overlay.layers
+    _wait_for_text_pictures(window, qt_app, 2)
+
+
+def test_what_is_typed_goes_to_the_selected_text_and_the_history(
+    window: MainWindow, tmp_path: object, qt_app: object
+) -> None:
+    _open_photos(window, tmp_path, qt_app)
+    _wait_for_photo(window, qt_app)
+    window.enter_text()
+    window.add_text()
+    window.text_panel.text_field.setPlainText("Kyoto")
+    assert window.controller.texts[0].text == "Kyoto"
+    window.text_panel.finish_typing()
+    window.controller.undo()
+    qt_app.processEvents()  # type: ignore[attr-defined]
+    assert window.preview.canvas.texts.layers[0].text == tr("text.default_text")
+    assert window.text_panel.text_field.toPlainText() == tr("text.default_text")
+    window.controller.undo()
+    qt_app.processEvents()  # type: ignore[attr-defined]
+    assert window.preview.canvas.texts.layers == ()
+
+
+def test_an_emptied_text_goes_when_it_is_let_go(
+    window: MainWindow, tmp_path: object, qt_app: object
+) -> None:
+    _open_photos(window, tmp_path, qt_app)
+    _wait_for_photo(window, qt_app)
+    window.enter_text()
+    window.add_text()
+    window.text_panel.text_field.setPlainText("")
+    window.preview.canvas.texts.select(-1)
+    assert window.controller.texts == ()
+
+
+def test_delete_takes_the_selected_text_away(
+    window: MainWindow, tmp_path: object, qt_app: object
+) -> None:
+    _open_photos(window, tmp_path, qt_app)
+    _wait_for_photo(window, qt_app)
+    window.enter_text()
+    window.add_text()
+    window.add_text()
+    window.preview.canvas.text_deleted.emit(0)
+    assert len(window.controller.texts) == 1
+    assert window.preview.canvas.texts.selected == -1
+    assert not window.text_panel.delete_button.isEnabled()
+
+
+def test_the_texts_stay_on_the_photo_while_it_is_edited(
+    window: MainWindow, tmp_path: object, qt_app: object
+) -> None:
+    _open_photos(window, tmp_path, qt_app)
+    _wait_for_photo(window, qt_app)
+    overlay = window.preview.canvas.texts
+    window.enter_text()
+    window.add_text()
+    window.leave_text()
+    # Shown while editing, but not to be dragged (TX-16).
+    assert overlay.visible and not overlay.active
+    _wait_for_text_pictures(window, qt_app, 1)
+
+    # Hidden while cropping, and back afterwards.
+    window.inspector.set_current_tab(InspectorTab.CROP)
+    assert not overlay.visible
+    window.finish_crop()
+    window.inspector.set_current_tab(InspectorTab.ADJUST)
+    assert overlay.visible
+
+    # Hidden in liquify, back after it.
+    window.enter_liquify()
+    assert not overlay.visible
+    window.leave_liquify()
+    assert overlay.visible
+
+
+def test_the_modes_switch_straight_to_the_texts_and_back(
+    window: MainWindow, tmp_path: object, qt_app: object
+) -> None:
+    _open_photos(window, tmp_path, qt_app)
+    _wait_for_photo(window, qt_app)
+    window.enter_watermark()
+    window.toggle_text()
+    assert window.in_text and not window.in_watermark
+    window.toggle_portrait()
+    assert window.in_portrait and not window.in_text
+    assert not window.text_panel.isVisible()
+
+
+def test_the_text_shortcut_is_shift_t(window: MainWindow) -> None:
+    assert window.shortcut_handlers()["shortcut.text"] == window.toggle_text
+    assert tr("shortcut.text") == "Shift+T"

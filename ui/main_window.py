@@ -36,7 +36,7 @@ from PySide6.QtWidgets import (
 
 from app.batch_export import BatchExporter, BatchExportResult
 from app.collage_controller import CollageController
-from app.controller import Controller, Preview
+from app.controller import Controller, Preview, TextPictures
 from app.i18n import current_language, init_translator, tr
 from app.settings import (
     CLIPPING_COLOURED,
@@ -48,10 +48,12 @@ from app.settings import (
 from core import collage as collage_module
 from core import geometry
 from core import liquify as liquify_module
+from core import text_layers
 from core.edit_state import EditState
 from core.geometry import Geometry
 from core.lens import LensSettings
 from core.metadata import PhotoMetadata
+from core.text_layers import TextLayer
 from ui import native, theme
 from ui.filmstrip import Filmstrip, FilmstripTab
 from ui.histogram_widget import clipping_overlay
@@ -61,6 +63,7 @@ from ui.liquify_panel import PAGE_BRUSH, PAGE_FACE, LiquifyPanel
 from ui.depth_panel import BRUSH_BLUR, BRUSH_SHARP, DepthPanel
 from ui.portrait_panel import BRUSH_ADD, BRUSH_REMOVE, PortraitPanel
 from ui.split_panel import SplitPanel
+from ui.text_panel import TextPanel
 from ui.watermark_panel import WatermarkPanel
 from ui.collage_view import CollageCanvas
 from ui.devlog_dialog import DevlogDialog
@@ -125,6 +128,16 @@ class MainWindow(QMainWindow):
         self._liquify_mode = False
         #: Whether the depth of field is open (PLAN.md 3.18).
         self._depth_mode = False
+        #: Whether the texts on the photo are being written (PLAN.md 3.19).
+        self._text_mode = False
+        #: The text the text panel describes, which its changes go to.
+        self._text_selected = -1
+        #: The texts and the frame the pictures on screen were asked for,
+        #: so that the same ones are not drawn twice.
+        self._texts_drawn: tuple[object, tuple[int, int]] | None = None
+        #: Whether the photo on screen is the photo as found (E-06), which
+        #: has no texts.
+        self._before_shown = False
         #: How the photo was shown before it was zoomed onto the faces to
         #: place their points (L-12), and which photo that was; the view
         #: goes back to it when placing ends.
@@ -228,6 +241,10 @@ class MainWindow(QMainWindow):
         self.depth_panel = DepthPanel(middle)
         middle_layout.addWidget(self.depth_panel)
         self.depth_panel.hide()
+        #: In the inspector's place while the texts are written (PLAN.md 3.19).
+        self.text_panel = TextPanel(middle)
+        middle_layout.addWidget(self.text_panel)
+        self.text_panel.hide()
 
         layout = QVBoxLayout(central)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -335,6 +352,21 @@ class MainWindow(QMainWindow):
         self._connect_portrait()
         self._connect_liquify()
         self._connect_depth()
+        self._connect_text()
+
+    def _connect_text(self) -> None:
+        """Join the text panel and the texts on the photo to the controller (PLAN.md 3.19)."""
+        panel = self.text_panel
+        panel.layer_changed.connect(self._on_text_layer_changed)
+        panel.add_requested.connect(self.add_text)
+        panel.delete_requested.connect(self.delete_selected_text)
+        panel.leave_requested.connect(self.leave_text)
+        overlay = self.preview.canvas.texts
+        overlay.selected_changed.connect(self._on_text_selected)
+        overlay.changed.connect(self._on_text_moved)
+        self.preview.canvas.text_deleted.connect(self.delete_text)
+        self.controller.text_pictures_ready.connect(self._on_text_pictures)
+        self.toolbar.text_button.clicked.connect(self.toggle_text)
 
     def _connect_depth(self) -> None:
         """Join the depth of field's panel and overlay to the controller (PLAN.md 3.18)."""
@@ -564,6 +596,7 @@ class MainWindow(QMainWindow):
         # Another folder starts in the editor, where the panels are set up
         # for what was opened.
         self.leave_watermark()
+        self.leave_text()
         self.leave_split()
         self.leave_portrait()
         self.leave_liquify()
@@ -583,6 +616,7 @@ class MainWindow(QMainWindow):
             return
         # The modes all work on the photo shown, and there is none now.
         self.leave_watermark()
+        self.leave_text()
         self.leave_split()
         self.leave_portrait()
         self.leave_liquify()
@@ -608,9 +642,21 @@ class MainWindow(QMainWindow):
             # The collage keeps the toolbar until it is left.
             return
         current = self.controller.current
-        if current is not None and not self._watermark_mode and not self._split_mode:
-            # The watermark and the cutting keep their title while photos
-            # are stepped through.
+        if self._text_mode:
+            # A text selected belongs to the photo it was selected on. The
+            # controller is on the next photo already, so nothing more is
+            # handed to it for this one.
+            self._text_selected = -1
+            self.text_panel.set_layer(None, len(self.preview.canvas.texts.layers))
+            self.preview.canvas.texts.select(-1)
+        if (
+            current is not None
+            and not self._watermark_mode
+            and not self._split_mode
+            and not self._text_mode
+        ):
+            # The watermark, the cutting and the texts keep their title
+            # while photos are stepped through.
             self.toolbar.set_title(current.parent.name, current.name)
         self._enable_export()
 
@@ -678,6 +724,7 @@ class MainWindow(QMainWindow):
                 dialog.watermark_enabled, self._settings.watermark.spec
             )
             self._draw_watermark()
+            self._show_texts()
 
     def _on_export_options(self, options: object) -> None:
         """Tell the dialog what its settings would come to (PLAN.md 3.11)."""
@@ -939,6 +986,7 @@ class MainWindow(QMainWindow):
             self.toolbar.portrait_button.setChecked(self._portrait_mode)
             return
         self.leave_watermark()
+        self.leave_text()
         self.leave_split()
         self.leave_collage()
         self.leave_liquify()
@@ -949,6 +997,7 @@ class MainWindow(QMainWindow):
         self.set_picking_white_balance(False)
         self._portrait_mode = True
         self._draw_watermark()
+        self._show_texts()
         self.toolbar.portrait_button.setChecked(True)
         panel = self.portrait_panel
         panel.set_state(self.controller.state)
@@ -968,6 +1017,7 @@ class MainWindow(QMainWindow):
             return
         self._portrait_mode = False
         self._draw_watermark()
+        self._show_texts()
         self.portrait_panel.set_brush(None)
         canvas = self.preview.canvas
         canvas.skin.set_open(False)
@@ -1062,6 +1112,7 @@ class MainWindow(QMainWindow):
         self.leave_portrait()
         self.leave_liquify()
         self.leave_watermark()
+        self.leave_text()
         self.leave_split()
         self.leave_collage()
         if self.controller.cropping:
@@ -1070,6 +1121,7 @@ class MainWindow(QMainWindow):
         self.set_picking_white_balance(False)
         self._depth_mode = True
         self._draw_watermark()
+        self._show_texts()
         self.toolbar.depth_button.setChecked(True)
         self.inspector.hide()
         self.depth_panel.show()
@@ -1083,6 +1135,7 @@ class MainWindow(QMainWindow):
             return
         self._depth_mode = False
         self._draw_watermark()
+        self._show_texts()
         self.depth_panel.set_brush(None)
         canvas = self.preview.canvas
         canvas.depth.set_open(False)
@@ -1190,6 +1243,7 @@ class MainWindow(QMainWindow):
         self.leave_portrait()
         self.leave_depth()
         self.leave_watermark()
+        self.leave_text()
         self.leave_split()
         self.leave_collage()
         if self.controller.cropping:
@@ -1198,6 +1252,7 @@ class MainWindow(QMainWindow):
         self.set_picking_white_balance(False)
         self._liquify_mode = True
         self._draw_watermark()
+        self._show_texts()
         self.toolbar.liquify_button.setChecked(True)
         panel = self.liquify_panel
         panel.set_strokes(len(self.controller.liquify_strokes))
@@ -1221,6 +1276,7 @@ class MainWindow(QMainWindow):
         self.set_editing_faces(False)
         self._liquify_mode = False
         self._draw_watermark()
+        self._show_texts()
         self._face_hovered = ""
         self._face_dragged = ""
         self._clear_spotlight()
@@ -1414,6 +1470,7 @@ class MainWindow(QMainWindow):
         if self._watermark_mode or self.controller.current is None:
             self.toolbar.watermark_button.setChecked(self._watermark_mode)
             return
+        self.leave_text()
         self.leave_portrait()
         self.leave_liquify()
         self.leave_depth()
@@ -1437,6 +1494,7 @@ class MainWindow(QMainWindow):
         self.preview.canvas.watermark.set_active(True)
         self._watermark_drawn = None
         self._draw_watermark()
+        self._show_texts()
         self.preview.canvas.setFocus()
 
     def leave_watermark(self) -> None:
@@ -1447,6 +1505,7 @@ class MainWindow(QMainWindow):
         canvas = self.preview.canvas
         canvas.watermark.set_active(False)
         self._draw_watermark()
+        self._show_texts()
         self.toolbar.watermark_button.setChecked(False)
         self.preview.view_bar.compare_button.setEnabled(True)
         self.watermark_panel.hide()
@@ -1523,11 +1582,13 @@ class MainWindow(QMainWindow):
             self.watermark_panel.set_state(True, spec)
         stored.spec = spec
         self._draw_watermark()
+        self._show_texts()
 
     def _on_watermark_enabled(self, enabled: bool) -> None:
         """Remember whether exported photos carry the watermark (W-09)."""
         self._settings.watermark.enabled = enabled
         self._draw_watermark()
+        self._show_texts()
 
     def _on_watermark_moved(self, spec: object, settled: bool) -> None:
         """Take on where the watermark was dragged; the picker follows."""
@@ -1536,6 +1597,221 @@ class MainWindow(QMainWindow):
         self.watermark_panel.set_spec(spec)
         if settled:
             self.preview.canvas.update()
+
+    # -- text on the photo (PLAN.md 2.14, 3.19) ---------------------------
+
+    def toggle_text(self) -> None:
+        """Write texts on the photo, or go back to editing if that is open (Shift+T)."""
+        if self._text_mode:
+            self.leave_text()
+        else:
+            self.enter_text()
+
+    def enter_text(self) -> None:
+        """Show the photo's texts to be handled, their panel in the inspector's place.
+
+        As with the watermark, the photo on screen is the photo as it will
+        be exported, so a crop in progress is finished and the tools that
+        take the click on the photo are put down. The texts belong to the
+        photo, so undo and redo go on working (TX-14).
+        """
+        if self._text_mode or self.controller.current is None:
+            self.toolbar.text_button.setChecked(self._text_mode)
+            return
+        self.leave_watermark()
+        self.leave_portrait()
+        self.leave_liquify()
+        self.leave_depth()
+        self.leave_split()
+        self.leave_collage()
+        if self.controller.cropping:
+            self.finish_crop()
+        self.set_spot_tool(False)
+        self.set_picking_white_balance(False)
+        self.controller.set_comparing(False)
+        self._text_mode = True
+        self.toolbar.text_button.setChecked(True)
+        self.toolbar.set_title(None, tr("text.title"))
+        self.preview.view_bar.compare_button.setEnabled(False)
+        canvas = self.preview.canvas
+        canvas.texts.set_active(True)
+        canvas.texts.set_layers(self.controller.texts)
+        self._text_selected = -1
+        self.text_panel.set_layer(None, len(canvas.texts.layers))
+        self.inspector.hide()
+        self.text_panel.show()
+        self._show_texts()
+        self._on_history_changed(self.controller.can_undo, self.controller.can_redo)
+        canvas.setFocus()
+
+    def leave_text(self) -> None:
+        """Go back to editing; the texts stay on the photo (TX-16)."""
+        if not self._text_mode:
+            return
+        self._end_text_selection()
+        self._text_mode = False
+        canvas = self.preview.canvas
+        canvas.texts.set_active(False)
+        canvas.refresh_cursor()
+        self.toolbar.text_button.setChecked(False)
+        self.preview.view_bar.compare_button.setEnabled(True)
+        self.text_panel.hide()
+        if not self.is_inspector_collapsed():
+            self.inspector.show()
+        current = self.controller.current
+        if current is not None:
+            self.toolbar.set_title(current.parent.name, current.name)
+        self._show_texts()
+        self.preview.setFocus()
+
+    @property
+    def in_text(self) -> bool:
+        """Return whether the texts are being written."""
+        return self._text_mode
+
+    def _texts_shown(self) -> bool:
+        """Return whether the photo's texts belong on screen (TX-16).
+
+        Always while they are written; while the photo is edited, as they
+        will be exported - except while cropping, where the photo on screen
+        is not the photo exported, in the portrait, liquify and depth of
+        field modes, whose brushes they would cover, and while the photo as
+        found is shown, which has none.
+        """
+        if self._text_mode:
+            return True
+        return (
+            self.controller.current is not None
+            and not self.controller.cropping
+            and not self._portrait_mode
+            and not self._liquify_mode
+            and not self._depth_mode
+            and not self._before_shown
+        )
+
+    def _show_texts(self) -> None:
+        """Show or hide the texts, and have them drawn for the photo on screen.
+
+        Drawn apart from the photo and laid over it, as the watermark is, so
+        adjusting the photo never draws them again; only another text, style
+        or shape of photo does.
+        """
+        canvas = self.preview.canvas
+        overlay = canvas.texts
+        overlay.set_shown(self._texts_shown())
+        if overlay.visible:
+            wanted = (overlay.layers, canvas.frame_size)
+            if self._texts_drawn != wanted:
+                self._texts_drawn = wanted
+                self.controller.request_text_pictures(*wanted)
+        canvas.update()
+
+    def _refresh_texts(self) -> None:
+        """Take on the photo's texts after an undo, a redo or another photo."""
+        overlay = self.preview.canvas.texts
+        if overlay.dragging:
+            return
+        texts = self.controller.texts
+        if texts != overlay.layers:
+            overlay.set_layers(texts)
+            if self._text_mode:
+                self._describe_selected_text()
+        self._show_texts()
+
+    def _describe_selected_text(self) -> None:
+        """Show the selected text, or that there is none, in the panel."""
+        overlay = self.preview.canvas.texts
+        self._text_selected = overlay.selected
+        layer = overlay.layers[overlay.selected] if overlay.selected >= 0 else None
+        self.text_panel.set_layer(layer, len(overlay.layers))
+
+    def _end_text_selection(self) -> None:
+        """Let go of the selected text, keeping what was typed in it."""
+        self.text_panel.finish_typing()
+        self.preview.canvas.texts.select(-1)
+
+    def _change_texts(self, texts: tuple[TextLayer, ...], final: bool) -> None:
+        """Give the photo *texts*: on screen at once, kept when *final*."""
+        self.preview.canvas.texts.set_layers(texts)
+        self.controller.set_texts(texts, dragging=not final)
+        self._show_texts()
+
+    def add_text(self) -> None:
+        """Put a new text in the middle of the photo, ready to be typed over (TX-03)."""
+        if not self._text_mode:
+            return
+        overlay = self.preview.canvas.texts
+        self.text_panel.finish_typing()
+        layers = overlay.layers
+        if len(layers) >= text_layers.MAX_LAYERS:
+            return
+        layer = TextLayer(text=tr("text.default_text"))
+        if 0 <= self._text_selected < len(layers):
+            layer = layer.with_style_of(layers[self._text_selected])
+        self._change_texts(layers + (layer,), True)
+        overlay.select(len(layers))
+        self.text_panel.focus_text()
+
+    def delete_selected_text(self) -> None:
+        """Delete the selected text (the panel's button)."""
+        self.delete_text(self._text_selected)
+
+    def delete_text(self, index: int) -> None:
+        """Delete text *index* (TX-03), a step of the history."""
+        overlay = self.preview.canvas.texts
+        if not self._text_mode or not 0 <= index < len(overlay.layers):
+            return
+        # What is being typed into it goes with it rather than into it.
+        self._text_selected = -1
+        overlay.select(-1)
+        overlay.take_out(index)
+        self.controller.set_texts(overlay.layers)
+        self.text_panel.set_layer(None, len(overlay.layers))
+        self._show_texts()
+        self.preview.canvas.setFocus()
+
+    def _on_text_selected(self, index: int) -> None:
+        """Show the text selected in the panel; an emptied one is let go of for good."""
+        self.text_panel.finish_typing()
+        overlay = self.preview.canvas.texts
+        left = self._text_selected
+        if left != index and 0 <= left < len(overlay.layers) and overlay.layers[left].is_empty:
+            overlay.take_out(left)
+            self.controller.set_texts(overlay.layers)
+            self._show_texts()
+        self._describe_selected_text()
+
+    def _on_text_layer_changed(self, layer: object, final: bool) -> None:
+        """Take on what the panel says the selected text is now."""
+        overlay = self.preview.canvas.texts
+        index = self._text_selected
+        if not isinstance(layer, TextLayer) or not 0 <= index < len(overlay.layers):
+            return
+        texts = list(overlay.layers)
+        texts[index] = layer
+        self._change_texts(tuple(texts), final)
+
+    def _on_text_moved(self, index: int, layer: object, final: bool) -> None:
+        """Take on where a text was dragged or turned to; the panel follows."""
+        overlay = self.preview.canvas.texts
+        self.controller.set_texts(overlay.layers, dragging=not final)
+        if index == self._text_selected and isinstance(layer, TextLayer):
+            self.text_panel.set_layer(layer, len(overlay.layers))
+        if final:
+            self._show_texts()
+
+    def _on_text_pictures(self, pictures: object) -> None:
+        """Lay the texts the controller drew over the photo."""
+        if not isinstance(pictures, TextPictures):
+            return
+        canvas = self.preview.canvas
+        canvas.texts.set_pictures(pictures)
+        selected = self._text_selected
+        picture = (
+            pictures.pictures[selected] if 0 <= selected < len(pictures.pictures) else None
+        )
+        self.text_panel.set_missing_glyphs(picture is not None and picture.missing_glyphs)
+        canvas.update()
 
     # -- cutting the photo into pieces (PLAN.md 2.12, 3.17) ---------------
 
@@ -1562,6 +1838,7 @@ class MainWindow(QMainWindow):
         self.leave_liquify()
         self.leave_depth()
         self.leave_watermark()
+        self.leave_text()
         self.leave_collage()
         if self.controller.cropping:
             self.finish_crop()
@@ -1579,6 +1856,7 @@ class MainWindow(QMainWindow):
         self.inspector.hide()
         self.split_panel.show()
         self._draw_watermark()
+        self._show_texts()
         self._show_cuts()
         self.preview.canvas.setFocus()
 
@@ -1590,6 +1868,7 @@ class MainWindow(QMainWindow):
         self.filmstrip.set_choosing_allowed(True)
         self._show_cuts()
         self._draw_watermark()
+        self._show_texts()
         self.toolbar.split_button.setChecked(False)
         self.preview.view_bar.compare_button.setEnabled(True)
         self.split_panel.hide()
@@ -1675,6 +1954,7 @@ class MainWindow(QMainWindow):
         self.leave_liquify()
         self.leave_depth()
         self.leave_watermark()
+        self.leave_text()
         self.leave_split()
         if self.controller.cropping:
             self.finish_crop()
@@ -1743,6 +2023,7 @@ class MainWindow(QMainWindow):
         self.toolbar.liquify_button.setEnabled(has_photo)
         self.toolbar.depth_button.setEnabled(has_photo)
         self.toolbar.watermark_button.setEnabled(has_photo)
+        self.toolbar.text_button.setEnabled(has_photo)
         self.toolbar.split_button.setEnabled(has_photo)
 
     def choose_collage_photo(self, slot: int) -> None:
@@ -1844,6 +2125,7 @@ class MainWindow(QMainWindow):
             and preview.region is None
         )
         self._shown = preview.path
+        self._before_shown = preview.before
         if not preview.before:
             self._shown_provisional = preview.provisional
         self.preview.show_photo(
@@ -1856,6 +2138,7 @@ class MainWindow(QMainWindow):
         # Another photo, or another crop, may be another shape: the watermark
         # is drawn again for it (PLAN.md 3.14).
         self._draw_watermark()
+        self._show_texts()
         # So are the cuts, and the size of each piece (PLAN.md 3.17).
         if self._split_mode:
             self._show_cuts()
@@ -1956,6 +2239,7 @@ class MainWindow(QMainWindow):
             if self.preview.canvas.faces.spotlit:
                 self._show_spotlight()
         self._show_depth()
+        self._refresh_texts()
         self.preview.canvas.update()
 
     def _on_lens_set(self, settings: LensSettings, dragging: bool) -> None:
@@ -2195,6 +2479,7 @@ class MainWindow(QMainWindow):
         box.set_geometry(self.controller.geometry)
         box.set_active(cropping and has_photo)
         self._draw_watermark()
+        self._show_texts()
         if not cropping:
             self.inspector.crop_tab.set_straightening(False)
             box.arm_straighten(False)
@@ -2567,6 +2852,7 @@ class MainWindow(QMainWindow):
             "shortcut.collage": self.toggle_collage,
             "shortcut.split": self.toggle_split,
             "shortcut.watermark": self.toggle_watermark,
+            "shortcut.text": self.toggle_text,
             "shortcut.portrait": self.toggle_portrait,
             "shortcut.portrait_add": lambda: self._brush_key(BRUSH_ADD),
             "shortcut.portrait_remove": lambda: self._brush_key(BRUSH_REMOVE),
@@ -2625,6 +2911,8 @@ class MainWindow(QMainWindow):
             return
         if self._watermark_mode and key not in _WATERMARK_SHORTCUTS:
             return
+        if self._text_mode and key not in _TEXT_SHORTCUTS:
+            return
         if self._split_mode and key not in _SPLIT_SHORTCUTS:
             return
         if self._portrait_mode and key in _NOT_IN_PORTRAIT:
@@ -2666,6 +2954,16 @@ class MainWindow(QMainWindow):
         """
         if self._watermark_mode:
             self.leave_watermark()
+        elif self._text_mode and self.text_panel.text_field.hasFocus():
+            # Esc in the words leaves them for the photo, not the mode.
+            self.text_panel.finish_typing()
+            self.preview.canvas.setFocus()
+        elif self._text_mode and self.preview.canvas.texts.selected >= 0:
+            # The text is let go first, then the mode is left.
+            self.preview.canvas.texts.select(-1)
+            self.preview.canvas.update()
+        elif self._text_mode:
+            self.leave_text()
         elif self._split_mode:
             self.leave_split()
         elif self._portrait_mode and self.portrait_panel.brush is not None:
@@ -2765,6 +3063,7 @@ class MainWindow(QMainWindow):
             and not self._collage_mode
             and not self._watermark_mode
             and not self._split_mode
+            and not self._text_mode
         ):
             self.controller.set_comparing(True)
             event.accept()
@@ -2803,6 +3102,7 @@ class MainWindow(QMainWindow):
             return False
         if (
             self._watermark_mode
+            or self._text_mode
             or self._split_mode
             or self._portrait_mode
             or self._liquify_mode
@@ -2947,6 +3247,7 @@ _COLLAGE_SHORTCUTS: frozenset[str] = frozenset(
         "shortcut.collage",
         "shortcut.split",
         "shortcut.watermark",
+        "shortcut.text",
         "shortcut.portrait",
         "shortcut.liquify",
         "shortcut.depth",
@@ -3001,6 +3302,7 @@ _PORTRAIT_ONLY: frozenset[str] = frozenset(
 _WATERMARK_SHORTCUTS: frozenset[str] = frozenset(
     {
         "shortcut.watermark",
+        "shortcut.text",
         "shortcut.portrait",
         "shortcut.liquify",
         "shortcut.depth",
@@ -3024,6 +3326,15 @@ _WATERMARK_SHORTCUTS: frozenset[str] = frozenset(
 #: same as for the watermark, the other mode that only shows something over
 #: the photo as it will be exported.
 _SPLIT_SHORTCUTS: frozenset[str] = _WATERMARK_SHORTCUTS
+
+#: What still works while the texts are written (PLAN.md 3.19): the same as
+#: for the watermark, and the history, since the texts belong to the photo
+#: (TX-14).
+_TEXT_SHORTCUTS: frozenset[str] = _WATERMARK_SHORTCUTS | {
+    "shortcut.undo",
+    "shortcut.redo",
+    "shortcut.redo_alternative",
+}
 
 
 def _supported_suffixes() -> set[str]:

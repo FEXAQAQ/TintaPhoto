@@ -274,6 +274,15 @@ SPLIT_LINE_WIDTH: Final[int] = 1
 #: The position picker (PLAN.md 3.14): three by three squares.
 ANCHOR_CELL: Final[int] = 20
 ANCHOR_GAP: Final[int] = 4
+#: The text's colour swatches (PLAN.md 3.19): a 16 px colour in a 24 px
+#: square whose edge is the ring of the chosen one, 4 px apart.
+SWATCH_CELL: Final[int] = 24
+SWATCH_SIZE: Final[int] = 16
+SWATCH_GAP: Final[int] = 4
+#: The text on the photo (PLAN.md 3.19): the handle that turns it sits this
+#: far above its box, and is a circle this wide.
+TEXT_ROTATE_HANDLE_GAP: Final[int] = 20
+TEXT_ROTATE_HANDLE_SIZE: Final[int] = 12
 
 HISTOGRAM_HEIGHT: Final[int] = 160
 #: The band above the plot that holds its name and the two triangles.
@@ -414,6 +423,8 @@ RADIUS_FILTER_THUMB: Final[int] = 4
 #: The tick box on a thumbnail. RADIUS_THUMB on a box this small comes out
 #: nearly round and reads as a dot, not as something to tick.
 RADIUS_CHECK_BOX: Final[int] = 4
+#: A colour swatch: rounded a little less than the ring around it.
+RADIUS_SWATCH: Final[int] = 4
 
 #: Fully rounded ends, for something that floats over the photo rather than
 #: sitting in a panel: half its own height, so the sides are semicircles.

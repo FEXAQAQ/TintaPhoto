@@ -22,7 +22,7 @@ import os
 import threading
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
-from functools import partial
+from functools import lru_cache, partial
 from pathlib import Path
 from typing import Any, Callable, Final, Generic, TypeVar
 
@@ -58,6 +58,7 @@ from core import (
     presets,
     sidecar,
     skin_range,
+    text_layers,
     thumbnails,
     tone_curve,
     watermark,
@@ -305,6 +306,54 @@ class WatermarkPicture:
     missing_glyphs: bool
 
 
+@dataclass(frozen=True)
+class TextPicture:
+    """One text drawn for the screen (PLAN.md 3.19)."""
+
+    #: The text as it was drawn; the overlay places and turns the picture
+    #: by the text as it is now, so a drag never waits for a new one.
+    layer: text_layers.TextLayer
+    #: 8 bit premultiplied RGBA.
+    rgba: NDArray[np.uint8]
+    #: Pixels of the picture per pixel of the photo's full size frame.
+    scale: float
+    #: Where in the picture the centre of the text's box is.
+    anchor: tuple[float, float]
+    #: The box before it is turned, in pixels of the picture.
+    box: tuple[float, float]
+    #: A character none of the fonts has was drawn as a box.
+    missing_glyphs: bool
+
+
+@dataclass(frozen=True)
+class TextPictures:
+    """Every text of a photo drawn for the screen, in order."""
+
+    frame: tuple[int, int]
+    pictures: tuple[TextPicture | None, ...]
+
+
+#: The texts are drawn for the screen here; a newer request replaces one
+#: still waiting (PLAN.md section 6, "文字").
+_GROUP_TEXT_PICTURES: Final[str] = "text-pictures"
+
+
+@lru_cache(maxsize=64)
+def _text_picture(layer: text_layers.TextLayer, shown: tuple[int, int], frame: tuple[int, int]) -> TextPicture | None:
+    """Draw *layer* on a frame of *shown* pixels standing for *frame*."""
+    sprite = text_layers.rasterise(layer, shown)
+    if sprite is None:
+        return None
+    return TextPicture(
+        layer=layer,
+        rgba=text_layers.to_rgba(sprite),
+        scale=shown[0] / frame[0],
+        anchor=sprite.anchor,
+        box=sprite.box,
+        missing_glyphs=sprite.missing_glyphs,
+    )
+
+
 class Controller(QObject):
     """Owns the open folder, the current photo and everything in flight."""
 
@@ -318,6 +367,8 @@ class Controller(QObject):
     #: The geometry of the photo now open, for the crop tab (C-01 to C-06)
     #: and the lens correction group of the adjust tab.
     geometry_changed = Signal(object)
+    #: The texts of the photo on screen drawn for it (PLAN.md 3.19).
+    text_pictures_ready = Signal(object)
     #: The lens profile of the photo now open, or ``None`` when the database
     #: does not know its lens, and whether it is a RAW file (PLAN.md 2.2).
     lens_ready = Signal(object, bool)
@@ -3318,6 +3369,53 @@ class Controller(QObject):
             missing_glyphs=sprite.missing_glyphs,
         )
 
+
+    # -- text on the photo (PLAN.md 2.14, 3.19) ---------------------------
+
+    @property
+    def texts(self) -> tuple[text_layers.TextLayer, ...]:
+        """Return the texts of the photo being shown."""
+        return self._geometry.texts
+
+    def set_texts(self, texts: tuple[text_layers.TextLayer, ...], dragging: bool = False) -> None:
+        """Give the photo these texts (TX-03 to TX-14).
+
+        A finished change is a step of history and is saved, like any other
+        edit; one still under the hand only changes what is on screen. The
+        photo is not developed again: its texts are laid over it, on screen
+        as in the export (TX-16).
+        """
+        self._geometry = replace(self._geometry, texts=tuple(texts)[: text_layers.MAX_LAYERS])
+        path = self.current
+        if path is None or self._decoded.get(path) is None:
+            return
+        if not dragging:
+            self._record(path, self.edit)
+
+    def request_text_pictures(
+        self, texts: tuple[text_layers.TextLayer, ...], frame: tuple[int, int]
+    ) -> None:
+        """Draw *texts* for the photo on screen, whose full size is *frame*.
+
+        Drawn in the background for the frame shrunk to the preview's size,
+        as the photo on screen is; a text that has not changed is not drawn
+        again. The answer comes as :attr:`text_pictures_ready`.
+        """
+        path = self.current
+        if path is None or min(frame) <= 0:
+            return
+        scale = min(1.0, decoder.PROXY_LONG_EDGE / max(frame))
+        shown = (max(1, round(frame[0] * scale)), max(1, round(frame[1] * scale)))
+        layers = tuple(texts)
+
+        def draw() -> TextPictures:
+            return TextPictures(frame, tuple(_text_picture(layer, shown, frame) for layer in layers))
+
+        self._submit(draw, _GROUP_TEXT_PICTURES, self._on_text_pictures, path)
+
+    def _on_text_pictures(self, path: Path, pictures: object) -> None:
+        if path == self.current:
+            self.text_pictures_ready.emit(pictures)
 
     # -- thumbnails ------------------------------------------------------
 

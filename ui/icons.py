@@ -75,6 +75,8 @@ ICON_RESET: Final[str] = "reset"
 ICON_SPOT: Final[str] = "spot"
 #: A rubber stamp: the toolbar button that opens the watermark (PLAN.md 3.14).
 ICON_STAMP: Final[str] = "stamp"
+#: A capital T: the toolbar button that opens the text mode (PLAN.md 3.19).
+ICON_TEXT: Final[str] = "text"
 #: A face in a viewfinder's corners: the toolbar button that opens the
 #: portrait (PLAN.md 3.15). Lucide's "scan-face".
 ICON_PORTRAIT: Final[str] = "portrait"
