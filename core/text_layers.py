@@ -51,19 +51,25 @@ ALIGN_RIGHT: Final[str] = "right"
 ALIGNS: Final[tuple[str, ...]] = (ALIGN_LEFT, ALIGN_CENTRE, ALIGN_RIGHT)
 _ALIGN_SHARE: Final[dict[str, float]] = {ALIGN_LEFT: 0.0, ALIGN_CENTRE: 0.5, ALIGN_RIGHT: 1.0}
 
-#: The swatches the panel offers (TX-08), as sRGB. These are colours of the
-#: picture, not of the interface, so they live here and not in ui/theme.py.
-SWATCH_WHITE: Final[str] = "#FFFFFF"
-SWATCH_BLACK: Final[str] = "#000000"
+def _hex(rgb: tuple[int, int, int]) -> str:
+    """Return an sRGB colour as the ``#RRGGBB`` text it is stored as."""
+    return "#" + "".join(f"{channel:02X}" for channel in rgb)
+
+
+#: The swatches the panel offers (TX-08), as 8 bit sRGB. These are colours
+#: of the picture, not of the interface, so they live here and not in
+#: ui/theme.py, written as numbers like the watermark's levels.
+SWATCH_WHITE: Final[str] = _hex((255, 255, 255))
+SWATCH_BLACK: Final[str] = _hex((0, 0, 0))
 SWATCHES: Final[tuple[str, ...]] = (
     SWATCH_WHITE,
     SWATCH_BLACK,
-    "#808080",
-    "#E53935",
-    "#FB8C00",
-    "#FDD835",
-    "#43A047",
-    "#1E88E5",
+    _hex((128, 128, 128)),
+    _hex((229, 57, 53)),
+    _hex((251, 140, 0)),
+    _hex((253, 216, 53)),
+    _hex((67, 160, 71)),
+    _hex((30, 136, 229)),
 )
 
 #: The height of one line, in per cent of the short edge (TX-07).
